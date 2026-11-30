@@ -178,3 +178,6 @@ class Decomposer(ABC):
             return Reference[self.name]
         except KeyError:
             raise ValueError(f"No reference defined for method {self.name!r}")
+
+    def __str__(self):
+        return self.name

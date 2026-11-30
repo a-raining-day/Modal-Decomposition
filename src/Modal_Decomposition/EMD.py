@@ -34,7 +34,7 @@ class EMDConfig(Config):
 class EMD(Decomposer):
     name = "EMD"
 
-    def __init__(self, num_imf: int = -1, nbsym: int = 4, internal_delta: float = 0.2, internal_iter: int = 50, res_energy: float = 1e-6, faster: bool = True, store_iter_info: bool = False, copy: bool = True, **kwargs):
+    def __init__(self, num_imf: int = -1, nbsym: int = 4, internal_delta: float = 0.2, internal_iter: int = 50, res_energy: float = 1e-6, faster: bool = False, store_iter_info: bool = False, copy: bool = True, **kwargs):
         """
         构造 EMD 分解器并校验参数。
 

@@ -43,19 +43,6 @@ from .SVMD import SVMD, f_SVMD, SVMDConfig
 import warnings
 import numpy as np
 
-__all__ = [
-    "Class",
-    "Function",
-    "set_seed",
-    "get_seed",
-    "__version__",
-    "__author__",
-    "__email__",
-    "__license__",
-    "__url__",
-    "__description__",
-]
-
 __version__ = "0.5.1"
 __author__ = "a-raining-day(Mao)"
 __email__ = "2215269365@qq.com"
@@ -86,25 +73,9 @@ def get_seed() -> int:
     """读取当前进程级全局随机种子。"""
     return Seed.get()
 
-def set_allocable_cpu_ratio(cpu_ratio: float) -> None:
-    """设置并行时可用 cpu 数量, 默认为 2/3"""
-    if isinstance(cpu_ratio, float):
-        if 0 < cpu_ratio <= 1:
-            if cpu_ratio == 1:
-                warnings.warn("the `cpu ratio` is 1! means all cpu will be used!")
-            else:
-                pass
-        else:
-            raise ValueError("the `cpu ratio` must be between 0 and 1!")
-    else:
-        raise ValueError("the `cpu ratio` must be float!")
-
-    global DEFAULT_ALLOCABLE_CPU_RATIO
-    DEFAULT_ALLOCABLE_CPU_RATIO = cpu_ratio
-
 def set_numpy_default_type(dtype: float | np.floating) -> None:
-    if not isinstance(dtype, float) and not isinstance(dtype, np.floating):
-        raise ValueError("the `dtype` must be float or np.floating!")
+    if not issubclass(dtype, (float, np.floating)):
+        raise ValueError("the `dtype` must be float or np.floating! such as `np.float64`")
 
     global DEFAULT_NUMPY_TYPE
     DEFAULT_NUMPY_TYPE = dtype
@@ -144,3 +115,5 @@ class Function:
     SVMD = f_SVMD
 
 
+if __name__ == "__main__":
+    print(set_numpy_default_type(np.float32))

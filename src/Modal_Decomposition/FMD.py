@@ -55,7 +55,6 @@ class FMD(Decomposer):
         max_iter: int = 50,
         tol: float = 1e-6,
         num_hand: int | None = None,
-        seed: int | None = None,
         dtype: type | np.dtype | None = None,
         solver: str = "ck",
         **kwargs
@@ -79,7 +78,7 @@ class FMD(Decomposer):
         num_hand : int | None
             随机初始滤波器的候选个数; None 时按信噪比 / 复杂度自动估计。
         seed : int | None
-            本地随机种子; 与全局种子同时设置时由全局种子覆盖。
+            自动捕获的全局种子
         dtype : type | np.dtype | None
             返回模态的工作 dtype。None 沿用输入精度; int / bool 输入提升为 float64。
         """
@@ -89,7 +88,6 @@ class FMD(Decomposer):
         self.max_iter: int = max_iter
         self.tol: float = tol
         self.num_hand: int | None = num_hand
-        self.seed: int | None = seed
         self.dtype: type | np.dtype | None = dtype
         self.solver: str = solver
 
@@ -100,6 +98,7 @@ class FMD(Decomposer):
 
         self.safe: SAFE_MODS | SAFE_ARGS = kwargs.get("safe", "unknown")
         self.copy: bool = kwargs.get("copy", True)
+        self.seed = Seed.get()
 
         self.param_check()
 
@@ -143,13 +142,10 @@ class FMD(Decomposer):
                 raise ValueError("the `num_hand` must >= 0.")
 
         if self.seed is not None:
-            # bool 是 int 的子类, 单独拒绝; numpy 整数一并接受并归一为 int
             if isinstance(self.seed, bool) or not isinstance(self.seed, (int, np.integer)):
-                raise TypeError("the `seed` must be int or None.")
-
+                raise TypeError(f"seed must be an int >= 0 or None, got {self.seed!r}")
             if int(self.seed) < 0:
-                raise ValueError("the `seed` must be non-negative.")
-
+                raise ValueError(f"seed must be non-negative, got {self.seed!r}")
             self.seed = int(self.seed)
 
         if self.solver not in ("ck", "mckd"):
@@ -203,7 +199,7 @@ class FMD(Decomposer):
         S = np.asarray(S).ravel()  # 全程只读: 不改写调用方输入
         N = int(S.size)
 
-        effective_seed: int | None = _resolve_seed(self.seed, self.name)
+        seed: int = self.seed
 
         # 退化输入 (常量 / 全零): 没有任何可分离的周期成分, 直接返回空模态 + 原信号
         if N < 10 or np.allclose(S, S[0], atol=1e-8):
@@ -211,13 +207,13 @@ class FMD(Decomposer):
                 DecompositionResult(
                     IMFs=np.empty((0, N), dtype=S.dtype),
                     Res=np.array(S, copy=True),
-                    info={"M": None, "L": None, "num_hand": None, "modes": 0, "seed": effective_seed},
+                    info={"M": None, "L": None, "num_hand": None, "modes": 0, "seed": seed},
                     config=self.config_generate(),
                 ),
                 output_memmap,
             )
 
-        rng = np.random.default_rng(effective_seed)
+        rng = np.random.default_rng(seed)
 
         mean_S = np.mean(S)
         std_S = np.std(S) + 1e-12
@@ -391,7 +387,7 @@ class FMD(Decomposer):
             "L": L,
             "num_hand": num_hand,
             "modes": len(modes_list),
-            "seed": effective_seed,
+            "seed": seed,
         }
 
         return finalize_output(
@@ -403,29 +399,6 @@ class FMD(Decomposer):
             ),
             output_memmap,
         )
-
-
-def _resolve_seed(local_seed: int | None, method: str) -> int | None:
-    """
-    两级随机种子解析 (全局 > 本地 > 默认)。
-
-    ``Base.Seed`` 的 GLOBAL_SEED 恒定非 None (默认 42), 所以把 "仍等于导入时的
-    默认值" 视为 "全局种子没有被显式设置": 此时优先本地 seed, 两者都没有就退回
-    该默认值 —— 这样同一实例重复调用逐位可复现, 不依赖 ``np.random`` 的全局状态。
-    """
-    global_seed = Seed.get()
-
-    if global_seed is None or global_seed == Global_Seed:
-        return local_seed if local_seed is not None else global_seed
-
-    if local_seed is not None and int(local_seed) != int(global_seed):
-        warnings.warn(
-            f"global seed {global_seed} overrides local seed {local_seed} for method {method}",
-            UserWarning,
-            stacklevel=3,
-        )
-
-    return global_seed
 
 
 def _auto_estimate_num_candidates(signal: np.ndarray, M: int, L: int, fs: float) -> int:

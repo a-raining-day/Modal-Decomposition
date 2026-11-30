@@ -174,14 +174,12 @@ class VMD(Decomposer):
         epsilon: float = 1e-7,
         DC: bool = False,
         init_mod: VMD_INIT_MODS_ARGS | VMD_INIT_MODS = "uniform",
-        seed: int | None = None,
         engine: VMD_ENGINE_MODS_ARGS | VMD_ENGINE_MODS = "auto",
         chunk_size: int | None = None,
         out_of_core: bool | None = None,
         store_history: bool = False,
         vmdpy: bool = False,
         dtype: type | np.dtype | None = None,
-        config: VMDConfig | None = None,
         **kwargs,
     ) -> None:
         """
@@ -209,9 +207,6 @@ class VMD(Decomposer):
             ``init=1/2/0``, ``"peak"`` 从谱中最强的几个峰起步 (``Utils.Peaks``,
             仅原生实现支持)。字符串与 ``VMD_INIT_MODS`` 成员都接受, 统一规范化为
             Enum。
-        seed : int | None
-            局部随机种子 (只影响 ``init_mod="random"``)。``None`` 时退回进程级种子
-            (``Base.Seed``); 给了非 None 的局部种子就以它为准, 不会被静默覆盖。
         engine : {"ram", "chunked", "auto"} | VMD_ENGINE_MODS
             频轴扫描引擎。``"auto"`` (默认) 交给全局内存策略; ``"ram"`` 全部放
             内存 (最快, 且与单块扫描逐位相同); ``"chunked"`` 频轴分块扫描 (工作集
@@ -264,46 +259,26 @@ class VMD(Decomposer):
         self.safe: str = kwargs.get("safe", "unknown")
         self.copy: bool = kwargs.get("copy", True)
 
-        if isinstance(config, VMDConfig):
-            self.num_imf = config.num_imf
-            self.n = config.n
-            self.fs = config.fs
-            self.alpha = config.alpha
-            self.tau = config.tau
-            self.epsilon = config.epsilon
-            self.DC = config.DC
-            self.init_mod = config.init_mod
-            self.seed = config.seed
-            self.engine = config.engine
-            self.chunk_size = config.chunk_size
-            self.out_of_core = config.out_of_core
-            self.store_history = config.store_history
-            self.vmdpy = config.vmdpy
-            self.dtype = config.dtype
-        elif config is None:
-            self.num_imf = num_imf
-            self.n = n
-            self.fs = fs
-            self.alpha = alpha
-            self.tau = tau
-            self.epsilon = epsilon
-            self.DC = DC
-            self.init_mod = init_mod
-            self.seed = seed
-            self.engine = engine
-            self.chunk_size = chunk_size
-            self.out_of_core = out_of_core
-            self.store_history = store_history
-            self.vmdpy = vmdpy
-            self.dtype = dtype
-        else:
-            raise TypeError(
-                f"config must be a VMDConfig or None, got {type(config).__name__}"
-            )
+        self.num_imf = num_imf
+        self.n = n
+        self.fs = fs
+        self.alpha = alpha
+        self.tau = tau
+        self.epsilon = epsilon
+        self.DC = DC
+        self.init_mod = init_mod
+        self.engine = engine
+        self.chunk_size = chunk_size
+        self.out_of_core = out_of_core
+        self.store_history = store_history
+        self.vmdpy = vmdpy
+        self.dtype = dtype
 
         # 运行期状态: 每次 decompose 开头重置。VMD 没有残差, ``res`` 恒为 None。
         self.imfs: np.ndarray | None = None
         self.res: np.ndarray | None = None
+
+        self.seed = Seed.get()
 
         self.param_check()
 

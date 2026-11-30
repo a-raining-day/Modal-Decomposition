@@ -477,10 +477,9 @@ def Check_Time_and_Signal(
 
     if T is None:
         if default_T and need_T:
-            T = np.arange(N, dtype=S.dtype)
-        # 否则保持 T 为 None (见 default_T / need_T)。
+            T = np.arange(N, dtype=np.uint16)
     else:
-        T = Check.to_array(S=T, dtype=S.dtype, ndim=1)
+        T = Check.to_array(S=T, dtype=np.uint16, ndim=1)
         Check.require_1d(T, method=method)
         Check.require_length_match(T, S, method=method)
 

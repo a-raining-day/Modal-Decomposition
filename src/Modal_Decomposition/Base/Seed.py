@@ -4,6 +4,7 @@
 
 import threading
 import contextlib
+import numpy as np
 from warnings import warn
 from typing import Generator
 
@@ -37,7 +38,12 @@ class Seed:
     @staticmethod
     def validate(seed: int) -> int:
         if not isinstance(seed, int):
-            raise TypeError(f"seed must be int, got {type(seed)}")
+            if isinstance(seed, np.integer):
+                seed = int(seed)
+            else:
+                raise TypeError(f"seed must be int, got {type(seed)}")
+        if isinstance(seed, bool):
+            raise ValueError(f"seed must be int, got {type(seed)}")
 
         try:
             value = seed.__index__()

@@ -248,7 +248,7 @@ class Check:
         prefix = f"{method}: " if method else ""
         if T.shape[0] != S.shape[-1]:
             raise ValueError(
-                f"{prefix}length mismatch between S ({T.shape[0]}) and S ({S.shape[-1]})"
+                f"{prefix}length mismatch between T ({T.shape[0]}) and S ({S.shape[-1]})"
             )
 
     # 分支参数归一: 字符串 / Enum 成员 → 指定 Enum 的成员
@@ -490,7 +490,7 @@ def Check_Time_and_Signal(
 
         if not monotonic(T, strict=True, chunk_size=chunk_size if chunk_size is not None else Chunk.chunk_size(T.nbytes), mod="increasing", safe="safe"):
             warnings.warn(
-                "S is not monotonically increasing with T; S and T are reordered by ascending T.",
+                "S is not monotonically increasing with T; they will be reordered by ascending T.",
                 UserWarning,
                 stacklevel=2,
             )

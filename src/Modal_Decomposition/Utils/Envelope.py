@@ -87,13 +87,10 @@ def envelope(S: np.ndarray, method: ENVELOPE_MODS_ARGS | ENVELOPE_MODS = "Hilber
     the carrier/sampling parameters are known and exact.
     """
     if method in ["Lowpass", "IQ"]:
-        if (fc is None) and (fs is None) and (cf is None):
+        if None in (fc, fs, cf):
             raise ValueError("Either fc, fs or cf must be specified!")
 
-    try:
-        method = ENVELOPE_MODS(method)
-    except ValueError:
-        raise ValueError(f"Unknown envelope method: {method}")
+    method: ENVELOPE_MODS = Check.validate_mod(method, ENVELOPE_MODS)
 
     Check.not_numpy_arr(S)
     Check.not_numpy_memmap(S)

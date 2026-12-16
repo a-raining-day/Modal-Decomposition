@@ -210,7 +210,10 @@ class CEEMD(Decomposer):
                 if self.imfs is None:
                     self.imfs = IMFs  # 没必要复制, 分解结果后续又不需要而且每轮还要被覆盖
                 else:
-                    min_row = min(self.imfs.shape[0], IMFs.shape[0])
+                    if self.num_imf == -1:
+                        min_row = min(self.imfs.shape[0], IMFs.shape[0])
+                    else:
+                        min_row = min(self.imfs.shape[0], IMFs.shape[0], self.num_imf)
                     self.imfs = self.imfs[:min_row]
                     self.imfs += IMFs[:min_row]
 
@@ -219,6 +222,7 @@ class CEEMD(Decomposer):
 
         else:
             import multiprocessing as mp
+            from copy import deepcopy
 
             # 试验按 M / num_workers 均分; 进程数不超过试验数 (否则进程会空转)
             num_workers = min(self.num_workers, self.M)
@@ -235,9 +239,11 @@ class CEEMD(Decomposer):
             queue = mp.Queue()
             parallel_process: List[mp.Process | None] = [None for _ in range(num_workers)]
 
+            num_imf = deepcopy(self.num_imf)
+
             for task in tasks:
                 parallel_process[task["index"]] = mp.Process(
-                    target=self.parallel_decompose, args=(S, noise_std, queue, task))
+                    target=self.parallel_decompose, args=(S, noise_std, num_imf, queue, task))
                 parallel_process[task["index"]].start()
 
             # 用"轮询 + 存活检查": 超时只是轮询间隔, 不对健康进程设截止时间, 所以耗时长的正常试验不会被误杀; 一旦发现 worker 已退出, 立刻清场并抛错。
@@ -309,7 +315,7 @@ class CEEMD(Decomposer):
             output_memmap,
         )
 
-    def parallel_decompose(self, S, noise_std, pointer, task):
+    def parallel_decompose(self, S, noise_std, num_imf, pointer, task):
         """
         单个工作进程: 只负责自己那段试验 (task["start"] .. task["end"])。
 
@@ -322,6 +328,9 @@ class CEEMD(Decomposer):
         acc = None
         rows = []
         infos = []
+
+        if num_imf == -1:
+            num_imf = float("inf")
 
         # 任何异常都必须先回传一条错误记录再抛: 否则父进程只能靠"进程没了"来判断, 拿不到原因。回传之后 re-raise, 让子进程以非零 exitcode 结束, 父进程两条路都能捕获。
         try:
@@ -345,7 +354,7 @@ class CEEMD(Decomposer):
                 if acc is None:
                     acc = np.array(IMFs, copy=True)
                 else:
-                    min_row = min(acc.shape[0], IMFs.shape[0])
+                    min_row = min(acc.shape[0], IMFs.shape[0], num_imf)
                     acc = acc[:min_row] + IMFs[:min_row]
 
             pointer.put((task["index"], acc, len(rows), rows, infos))

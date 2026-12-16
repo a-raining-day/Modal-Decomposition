@@ -25,3 +25,5 @@ src/Modal_Decomposition/Utils/_Hilbert/_fht_native*.so
 /explore/
 /TEMP/
 /material/
+/temp.cpp
+/temp.py

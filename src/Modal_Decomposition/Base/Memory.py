@@ -9,6 +9,7 @@ import time
 import atexit
 import psutil
 import tempfile
+import weakref
 import numpy as np
 from warnings import warn
 from typing import Optional
@@ -38,6 +39,28 @@ Memmap
 _MM_FILES: dict = {}
 _ERROR_FILES: set = set()
 
+
+def _register_temp_memmap(path: str, mm: np.memmap) -> None:
+    """登记临时 memmap 的弱引用；最后一个强引用消失后把路径转入待删除集合。"""
+    def _on_collect(wr):
+        if _MM_FILES.get(path) is wr:
+            _MM_FILES.pop(path, None)
+            _ERROR_FILES.add(path)
+
+    _MM_FILES[path] = weakref.ref(mm, _on_collect)
+
+
+def _remove_file(path: str, try_times: int) -> bool:
+    for _ in range(max(try_times, 1)):
+        try:
+            os.remove(path)
+            return True
+        except FileNotFoundError:
+            return True
+        except PermissionError:
+            continue
+    return False
+
 def temp_memmap(shape, dtype=np.float64, temp_dir: Optional[str]=None, *, persist: bool=False) -> np.memmap | None:
     """Create a writable temporary memmap in the system temp dir.
 
@@ -60,7 +83,7 @@ def temp_memmap(shape, dtype=np.float64, temp_dir: Optional[str]=None, *, persis
     try:
         mm = np.memmap(path, dtype=np.dtype(dtype), mode="w+", shape=tuple(shape))
         if not persist:
-            _MM_FILES[path] = mm
+            _register_temp_memmap(path, mm)
         return mm
     except BaseException as be:
         warn(f"Error happen when constructing the memmap\n>> {be}")
@@ -76,6 +99,10 @@ def cleanup_memmaps(try_times: int=5, force: bool=False) -> bool:
     """Close and delete every temporary memmap backing file created here.
 
     Idempotent; errors are swallowed (the OS cleaner remains the fallback).
+
+    ``force`` 仅为兼容旧调用保留：本函数**不会**强制关闭仍被引用的映射
+    （那样会让存活视图访问违例）。删不掉的条目保留在登记表中，之后重试；
+    进程退出时由 atexit 统一关闭并清理。
     """
     global _ERROR_FILES
 
@@ -90,46 +117,44 @@ def cleanup_memmaps(try_times: int=5, force: bool=False) -> bool:
 
     unexpected_files = []
 
-    for path in list(_MM_FILES.keys()):
-        mm = _MM_FILES.pop(path, None)  # 从 dict 移除，只剩局部引用
-
-        if mm is None:
+    # 仍被引用的映射：只尝试删除；Windows 上映射占用时删除会失败，此时保留登记，
+    # 等对象释放（弱引用回调转入 _ERROR_FILES）或下次清理时重试。
+    for path, ref in list(_MM_FILES.items()):
+        if ref() is None:
+            _MM_FILES.pop(path, None)
+            _ERROR_FILES.add(path)
             continue
 
-        if force:
-            mm.flush()
-            m = mm._mmap
-            del mm
-            m.close()
+        if _remove_file(path, try_times):
+            _MM_FILES.pop(path, None)
+            _ERROR_FILES.discard(path)
         else:
-            del mm
+            unexpected_files.append(path)
 
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            continue                     # 已被外部删掉（如 tmp 清理器/测试手删）: 视作成功
-        except PermissionError:
-            dose_del = False
-            for times in range(try_times):
-                try:
-                    os.remove(path)
-                    dose_del = True
-                    break
-                except FileNotFoundError:
-                    dose_del = True
-                    break
-                except PermissionError:
-                    pass
-
-            if not dose_del:
-                unexpected_files.append(path)
+    # 对象已释放但文件尚未删除成功的路径（弱引用回调/旧失败分支）。
+    for path in list(_ERROR_FILES):
+        if _remove_file(path, try_times):
+            _ERROR_FILES.discard(path)
+        elif path not in unexpected_files:
+            unexpected_files.append(path)
 
     if unexpected_files:
         warn(f"There are unexpected temporary memmap files which not be closed! ->\n>> {unexpected_files!r}")
-        _ERROR_FILES.update(unexpected_files)   # 是 list: 用 update 而不是 add
+        return False
+    return True
 
-    _MM_FILES.clear()
-    return True if not unexpected_files else False
+
+def _cleanup_memmaps_at_exit() -> None:
+    """解释器退出时关闭仍存活的映射再删除文件（此时已不会再有读取）。"""
+    for path, ref in list(_MM_FILES.items()):
+        mm = ref()
+        if mm is not None:
+            try:
+                mm.flush()
+                mm._mmap.close()
+            except Exception:
+                pass
+    cleanup_memmaps(force=False)
 
 def drop_memmap(mm: np.memmap, try_times: int = 5, force: bool = False) -> bool:
     global _ERROR_FILES
@@ -154,20 +179,15 @@ def drop_memmap(mm: np.memmap, try_times: int = 5, force: bool = False) -> bool:
         m.close()
         del mm
 
-    for _ in range(try_times):
-        try:
-            os.remove(path)
-            return True
-        except FileNotFoundError:
-            return True
-        except PermissionError:
-            continue
+    if _remove_file(path, try_times):
+        _ERROR_FILES.discard(path)
+        return True
 
     _ERROR_FILES.add(path)
     warn(f"the {path} cannot be removed!")
     return False
 
-atexit.register(lambda: cleanup_memmaps(force=True))
+atexit.register(_cleanup_memmaps_at_exit)
 
 """
 Memory

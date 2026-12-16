@@ -297,9 +297,9 @@ def test_drop_memmap_unregistered_raises():
     if mm is None:
         pytest.skip("temp_memmap returned None on this platform")
     path = mm.filename
-    assert cleanup_memmaps(force=True) is True
+    assert drop_memmap(mm, force=True) is True
     assert not os.path.exists(path)
-    # 已经清理过的 memmap 不允许再 drop
+    # 已经 drop 过的 memmap 不允许再 drop
     with pytest.raises(ValueError):
         drop_memmap(mm, force=True)
 
@@ -321,6 +321,8 @@ def test_cleanup_memmaps_removes_all_temp_files():
     assert os.path.exists(path)
     assert path in MemoryModule._MM_FILES
 
+    # cleanup 不再强制关闭仍被引用的映射；先释放引用，文件才可删除
+    del mm
     assert cleanup_memmaps(force=True) is True
     assert not os.path.exists(path)
     assert MemoryModule._MM_FILES == {}
@@ -341,6 +343,7 @@ def test_temp_memmap_files_are_not_left_behind():
         assert os.path.basename(mm.filename).startswith(prefix)
         created.append(mm.filename)
 
+    del mm
     assert cleanup_memmaps(force=True) is True
     for path in created:
         assert not os.path.exists(path), f"临时文件未被删除: {path}"

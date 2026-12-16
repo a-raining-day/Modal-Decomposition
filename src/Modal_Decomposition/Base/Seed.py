@@ -10,7 +10,7 @@ from typing import Generator
 
 __all__ = ["Seed", "Global_Seed"]
 
-
+# TODO: 需要提供全局随机状态 Generator
 class Seed:
     """
     全局种子的唯一持有者：``GLOBAL_SEED`` 是类属性，全进程共享，单例只保证

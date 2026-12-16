@@ -268,7 +268,7 @@ class CEEMDAN(Decomposer):
 
                 # [M, min rows, N] —— 各实现的阶数可能不同, 统一截到最小的那个;
                 # 第 k 阶要用噪声的第 k-1 阶, 所以最多只能做到 min_rows + 1 阶
-                noise_imfs = np.array(stacked)[:, :min_rows, :].astype(S.dtype, copy=False)
+                noise_imfs = np.stack([row[:min_rows] for row in stacked]).astype(S.dtype, copy=False)
 
             # 显式 num_imf 时预分配, 峰值只有一份 (num_imf, N);
             # num_imf=-1 时阶数未知, 只能用 list 暂存, 最后一次性成阵
@@ -561,7 +561,7 @@ class CEEMDAN(Decomposer):
             raise
 
 
-def f_CEEMDAN(S: List[int | float] | np.ndarray, output_memmap: bool = False, *, num_imf: int = -1, noise_amp: float = 0.3, res_energy: float = 1e-6, M: int = 50, pre_decompose_noise: bool = False, parallel: bool = False, num_workers: int = 1, faster: bool = True, **kwargs) -> DecompositionResult:
+def f_CEEMDAN(S: List[int | float] | np.ndarray, output_memmap: bool = False, *, num_imf: int = -1, noise_amp: float = 1.0, res_energy: float = 1e-6, M: int = 50, pre_decompose_noise: bool = False, parallel: bool = False, num_workers: int = 1, faster: bool = True, **kwargs) -> DecompositionResult:
     ceemdan = CEEMDAN(
         num_imf=num_imf,
         noise_amp=noise_amp,

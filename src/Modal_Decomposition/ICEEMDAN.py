@@ -332,7 +332,9 @@ class ICEEMDAN(Decomposer):
 
                         block.append(im_noise[0, :])
 
-                    if not block:
+                    # 与 pre_decompose_noise=True 分支的 min_rows 语义一致:
+                    # 只要有一个噪声实现本级已剥不出 IMF, 就停止, 不计算残缺集合的平均。
+                    if len(block) < self.M:
                         break
 
                     noise_block: np.ndarray = np.stack(block)

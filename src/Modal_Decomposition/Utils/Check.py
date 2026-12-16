@@ -427,15 +427,15 @@ def Check_Time_and_Signal(
     method : str
         方法名, 只用作错误信息前缀。
     default_T : bool
-        True (默认) 且 ``T`` 为 None 时构造 ``arange(N, float64)``; False 则保持
+        True (默认) 且 ``T`` 为 None 时构造整数索引轴 ``arange(N)``; False 则保持
         ``T=None``: 自行重建时间轴的后端 (如默认极值检测下会忽略传入时间轴的
         PyEMD sifter) 因此省掉一份与信号等长的临时数组。只有算法不使用返回的
         ``T`` 时才可以置 False。
     dtype : {"float64", None}, optional
         返回信号的目标 dtype。默认 None: **保留输入 dtype** (bool/int/float 原样,
         校验为实数数值即可); 转 float64 会让 f16/f32 输入的内存翻倍, 故需显式传
-        ``"float64"`` 才做统一转换 (大输入按内存策略走分块磁盘转换)。``T`` 遵循
-        同一策略 (缺省生成的 ``arange(N)`` 保持 int64)。
+        ``"float64"`` 才做统一转换 (大输入按内存策略走分块磁盘转换)。传入的
+        ``T`` 保留自己的数值 dtype (例如 float64 时间戳), 不做整型/低位宽强转。
     axis : int, optional
         信号至少 2 维时, 重复性检查所沿的轴。
     chunk_size : int, optional
@@ -479,7 +479,13 @@ def Check_Time_and_Signal(
             T = np.arange(N, dtype=int)
 
     else:
-        T = Check.to_array(S=T, dtype=int, ndim=1)
+        # 保留调用方时间轴的数值 dtype (float 时间戳不能被截断成整数);
+        # Check.to_array 会在 dtype 转换前完成 NaN/Inf 的有限性检查.
+        # 非 ndarray (例如 Python int 列表) 先按自身推断 dtype, 不要被
+        # to_array 的 float64 默认值把大整数时间戳降精度.
+        if not isinstance(T, np.ndarray):
+            T = np.asarray(T)
+        T = Check.to_array(S=T, dtype=None, ndim=1)
 
         Check.require_1d(T, method=method)
         Check.require_length_match(T, S, method=method)

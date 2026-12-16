@@ -264,20 +264,23 @@ class MEMD(Decomposer):
 def _generate_hammersley_points(k, d):
     vectors = np.zeros((d, k))
 
-    primes = _generate_primes(d - 1)
+    # 每个维度使用不同的素数基 (2, 3, 5, ...). 之前第 0 维与第 1 维都用 base 2,
+    # 导致 d>=2 时方向集退化到一条对角线.
+    primes = _generate_primes(d)
 
     for i in range(k):
-        point = np.zeros(d)
-
-        point[0] = _radical_inverse_vdc(i)
-
-        for j in range(1, d):
-            base = primes[j - 1] if j - 1 < len(primes) else primes[-1]
-            point[j] = _radical_inverse(i, base)
+        point = np.array([_radical_inverse(i, primes[j]) for j in range(d)], dtype=float)
+        # [0, 1)^d -> [-1, 1)^d 后再归一化到单位球面; 这样 i=0 也不是零向量,
+        # 且方向覆盖正负两半而不是只落在正象限.
+        point = 2.0 * point - 1.0
 
         norm = np.linalg.norm(point)
         if norm > 0:
             point = point / norm
+        else:
+            # 中心化后恰好落到原点 (例如 d=1, i=1) 时给一个确定的单位方向
+            point = np.zeros(d)
+            point[i % d] = 1.0
 
         vectors[:, i] = point
 
@@ -402,14 +405,16 @@ def _should_stop(residue):
 
     for ch in range(d):
         if monotonic(residue[ch]):
-            return True
+            continue
 
         max_indices, _ = find_peaks(residue[ch])
         min_indices, _ = find_peaks(-residue[ch])
-        if len(max_indices) + len(min_indices) <= 2:
-            return True
+        if len(max_indices) + len(min_indices) > 2:
+            return False
 
-    return False
+    # 只有所有通道都无法继续筛分时才停止; 不能因为某一个常量/单调通道
+    # 截断其他通道的分解.
+    return True
 
 
 """

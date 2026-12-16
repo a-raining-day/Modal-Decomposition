@@ -103,18 +103,18 @@ def test_fmd_solvers_differ():
     """两种求解器走不同的更新，结果不应逐位相同。"""
     S, _, _ = two_tone(1024)
     MD.set_seed(0, verbose=False)
-    a = Class.FMD(K=2, max_iter=5, seed=0, solver="ck").decompose(S).IMFs
+    a = Class.FMD(K=2, max_iter=5, solver="ck").decompose(S).IMFs
     MD.set_seed(0, verbose=False)
-    b = Class.FMD(K=2, max_iter=5, seed=0, solver="mckd").decompose(S).IMFs
+    b = Class.FMD(K=2, max_iter=5, solver="mckd").decompose(S).IMFs
     assert not np.array_equal(np.asarray(a), np.asarray(b))
 
 
 def test_fmd_solver_facade_forwarding():
     S, _, _ = two_tone(512)
     MD.set_seed(0, verbose=False)
-    a = Class.FMD(K=1, max_iter=3, seed=0, solver="mckd").decompose(S).IMFs
+    a = Class.FMD(K=1, max_iter=3, solver="mckd").decompose(S).IMFs
     MD.set_seed(0, verbose=False)
-    b = Function.FMD(S, K=1, max_iter=3, seed=0, solver="mckd").IMFs
+    b = Function.FMD(S, K=1, max_iter=3, solver="mckd").IMFs
     assert np.array_equal(np.asarray(a), np.asarray(b))
 
 

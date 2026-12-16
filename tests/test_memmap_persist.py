@@ -24,6 +24,7 @@ def test_persist_false_is_registered_and_cleaned():
         pytest.skip("平台不支持 memmap")
     path = mm.filename
     assert path in _MM_FILES
+    del mm
     cleanup_memmaps(force=True)
     assert not os.path.exists(path)
 

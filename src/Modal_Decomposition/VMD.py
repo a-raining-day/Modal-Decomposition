@@ -1087,7 +1087,7 @@ class VMD(Decomposer):
 """
 other function for module
 """
-def f_VMD(S: list | np.ndarray, T=None, output_memmap: bool = False, *, num_imf: int = 2, n: int = 500, fs: float = 1.0, alpha: float = 2000.0, tau: float = 0.0, epsilon: float = 1e-07, DC: bool = False, init_mod: VMD_INIT_MODS_ARGS | VMD_INIT_MODS = "uniform", seed: int | None = None, engine: VMD_ENGINE_MODS_ARGS | VMD_ENGINE_MODS = "auto", chunk_size: int | None = None, out_of_core: bool | None = None, store_history: bool = False, vmdpy: bool = False, dtype: type | np.dtype | None = None, config: VMDConfig | None = None, **kwargs) -> DecompositionResult:
+def f_VMD(S: list | np.ndarray, T=None, output_memmap: bool = False, *, num_imf: int = 2, n: int = 500, fs: float = 1.0, alpha: float = 2000.0, tau: float = 0.0, epsilon: float = 1e-07, DC: bool = False, init_mod: VMD_INIT_MODS_ARGS | VMD_INIT_MODS = "uniform", engine: VMD_ENGINE_MODS_ARGS | VMD_ENGINE_MODS = "auto", chunk_size: int | None = None, out_of_core: bool | None = None, store_history: bool = False, vmdpy: bool = False, dtype: type | np.dtype | None = None, **kwargs) -> DecompositionResult:
     vmd = VMD(
         num_imf=num_imf,
         n=n,

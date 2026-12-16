@@ -481,9 +481,11 @@ def test_cleanup_memmaps_with_live_reference_is_platform_aware():
         if os.name == "nt":
             with pytest.warns(UserWarning, match="not be closed"):
                 assert cleanup_memmaps() is False
+            with pytest.warns(UserWarning, match="not be closed"):
+                assert cleanup_memmaps() is False      # 失败条目保留, 仍可重试
         else:
             assert cleanup_memmaps() is True      # POSIX 可删已映射文件
-        assert cleanup_memmaps() is True          # 幂等, 且不得抛错
+            assert cleanup_memmaps() is True      # POSIX 幂等
     finally:
         del fp
         gc.collect()

@@ -418,7 +418,7 @@ class EMD(Decomposer):
         return std < 0.2
 
 
-def f_EMD(S: list | np.ndarray, output_memmap: bool = False, *, num_imf: int = -1, nbsym: int = 4, internal_delta: float = 0.2, internal_iter: int = 50, res_energy: float = 1e-6, faster: bool = True, store_iter_info: bool = False, **kwargs):
+def f_EMD(S: list | np.ndarray, output_memmap: bool = False, *, num_imf: int = -1, nbsym: int = 4, internal_delta: float = 0.2, internal_iter: int = 50, res_energy: float = 1e-6, faster: bool = False, store_iter_info: bool = False, **kwargs):
     """
     函数式入口: 按给定参数构造 ``EMD`` 并立即分解 ``S`` (参数含义见 ``EMD.__init__``)。
 

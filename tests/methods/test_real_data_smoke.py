@@ -66,7 +66,7 @@ def test_fmd_ck_is_impulsive_on_bearing_fault():
 
     S = _seg()
     Seed.set(0, verbose=False)
-    ours = _best_kurt(MD.Class.FMD(K=3, max_iter=10, num_hand=3, seed=0,
+    ours = _best_kurt(MD.Class.FMD(K=3, max_iter=10, num_hand=3,
                                    solver="ck").decompose(S).IMFs)
     theirs = _best_kurt(PyFMD(fs=12000, mode_num=3).fit_transform(S))
     assert ours > 10 * theirs, (ours, theirs)
@@ -78,7 +78,7 @@ def test_fmd_solvers_both_impulsive_on_bearing_fault(solver, floor):
     """两种 solver 都能抽出冲击模态；`ck` 在该数据上明显更强（见报告 §2）。"""
     S = _seg()
     Seed.set(0, verbose=False)
-    rows = MD.Class.FMD(K=3, max_iter=10, num_hand=3, seed=0, solver=solver).decompose(S).IMFs
+    rows = MD.Class.FMD(K=3, max_iter=10, num_hand=3, solver=solver).decompose(S).IMFs
     assert _best_kurt(rows) > floor
 
 
@@ -88,5 +88,5 @@ def test_fmd_solver_ck_not_worse_than_mckd_on_bearing_fault():
     for solver in ("ck", "mckd"):
         Seed.set(0, verbose=False)
         out[solver] = _best_kurt(MD.Class.FMD(K=3, max_iter=10, num_hand=3,
-                                              seed=0, solver=solver).decompose(S).IMFs)
+                                              solver=solver).decompose(S).IMFs)
     assert out["ck"] >= out["mckd"] * 0.9, out

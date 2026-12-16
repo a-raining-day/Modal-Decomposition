@@ -309,69 +309,68 @@ class Check:
                 S = cls.to_dtype(S, dtype)
 
             return S
+
+        # 1. 转成 ndarray
+        if not isinstance(S, np.ndarray):
+            S = np.asarray(S, dtype=DEFAULT_NUMPY_TYPE if dtype is None else dtype)
+
+        # 2. dtype 合法性
+        if not cls.is_numeric(S):
+            raise ValueError(f"unsupported non-numeric dtype {S.dtype}")
+
+        # 有限性检查
+        if Check.return_dtype_kind(S) == "float" and not Check.is_infinite(S):
+            raise ValueError("NaN or Inf found")
+
+        # dtype 转换 —— 必须在 squeeze 之前
+        #    squeeze 会返回普通 ndarray 视图 (不再是 np.memmap), 之后再 astype 就会绕过 fill_memmap, 把整条数组拉回 RAM
+        if dtype is not None:
+            S = cls.to_dtype(S, dtype)
+
+        if safe == SAFE_MODS.Suspicious:
+            return S
+
+        # 4. 维度检查 —— ndim 允许 int | 维数集合 | None(不检查)
+        #    Check_Time_and_Signal 的契约是 set[int], 库内分解方法均以
+        #    ndim={1} / ndim={1, 2} 调用, 这里统一收口
+        if ndim is None:
+            pass
+        elif isinstance(ndim, int) and not isinstance(ndim, bool):
+            if not (ndim >= 1):
+                raise ValueError("ndim must be >= 1")
+            ndim = (ndim,)
+        elif isinstance(ndim, (set, frozenset, list, tuple)):
+            if not ndim:
+                raise ValueError("ndim must not be empty")
+            if any((not isinstance(d, int)) or isinstance(d, bool) or d < 1 for d in ndim):
+                raise ValueError("ndim must contain ints >= 1")
+            ndim = tuple(ndim)
         else:
-            # 1. 转成 ndarray
-            if not isinstance(S, np.ndarray):
-                S = np.asarray(S, dtype=DEFAULT_NUMPY_TYPE if dtype is None else dtype)
+            raise TypeError("ndim must be an int, a collection of ints, or None")
 
-            # 2. dtype 合法性
-            if not cls.is_numeric(S):
-                raise ValueError(f"unsupported non-numeric dtype {S.dtype}")
-
-            # 3. dtype 转换 —— 必须在 squeeze 之前
-            #    squeeze 会返回普通 ndarray 视图 (不再是 np.memmap), 之后再 astype 就会绕过 fill_memmap, 把整条数组拉回 RAM
-            if dtype is not None:
-                S = cls.to_dtype(S, dtype)
-
-            if safe == SAFE_MODS.Suspicious:
-                return S
+        if S.ndim == 0:
+            if S.size != 0:
+                S = S.reshape(1,)
 
             else:
-                # 4. 维度检查 —— ndim 允许 int | 维数集合 | None(不检查)
-                #    Check_Time_and_Signal 的契约是 set[int], 库内分解方法均以
-                #    ndim={1} / ndim={1, 2} 调用, 这里统一收口
-                if ndim is None:
-                    pass
-                elif isinstance(ndim, int) and not isinstance(ndim, bool):
-                    if not (ndim >= 1):
-                        raise ValueError("ndim must be >= 1")
-                    ndim = (ndim,)
-                elif isinstance(ndim, (set, frozenset, list, tuple)):
-                    if not ndim:
-                        raise ValueError("ndim must not be empty")
-                    if any((not isinstance(d, int)) or isinstance(d, bool) or d < 1 for d in ndim):
-                        raise ValueError("ndim must contain ints >= 1")
-                    ndim = tuple(ndim)
-                else:
-                    raise TypeError("ndim must be an int, a collection of ints, or None")
+                raise ValueError("Signal must have at least 1 dimension, got 0-d array")
 
-                if S.ndim == 0:
-                    if S.size != 0:
-                        S = S.reshape(1,)
+        if S.ndim == 1:
+            if ndim is None or 1 in ndim:
+                return S
+            else:
+                raise ValueError(f"the input is 1-dim! not {ndim}")
 
-                    else:
-                        raise ValueError("Signal must have at least 1 dimension, got 0-d array")
+        if not isinstance(need_squeeze, bool):
+            raise ValueError("need_squeeze must be bool")
 
-                # 5. 有限性检查
-                if Check.return_dtype_kind(S) == "float" and not Check.is_infinite(S):
-                    raise ValueError("NaN or Inf found")
+        if need_squeeze:
+            S = S.squeeze()
+            if S.ndim == 0:
+                raise ValueError("Signal must have at least 1 dimension after squeeze")
 
-                if S.ndim == 1:
-                    if ndim is None or 1 in ndim:
-                        return S
-                    else:
-                        raise ValueError(f"the input is 1-dim! not {ndim}")
-
-                if not isinstance(need_squeeze, bool):
-                    raise ValueError("need_squeeze must be bool")
-
-                if need_squeeze:
-                    S = S.squeeze()
-                    if S.ndim == 0:
-                        raise ValueError("Signal must have at least 1 dimension after squeeze")
-
-                if ndim is not None and S.ndim not in ndim:
-                    raise ValueError(f"the ndim of input -> {S.ndim} != {ndim}")
+        if ndim is not None and S.ndim not in ndim:
+            raise ValueError(f"the ndim of input -> {S.ndim} != {ndim}")
 
         return S
 
@@ -477,9 +476,11 @@ def Check_Time_and_Signal(
 
     if T is None:
         if default_T and need_T:
-            T = np.arange(N, dtype=np.uint16)
+            T = np.arange(N, dtype=int)
+
     else:
-        T = Check.to_array(S=T, dtype=np.uint16, ndim=1)
+        T = Check.to_array(S=T, dtype=int, ndim=1)
+
         Check.require_1d(T, method=method)
         Check.require_length_match(T, S, method=method)
 

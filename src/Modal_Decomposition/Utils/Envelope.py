@@ -86,9 +86,13 @@ def envelope(S: np.ndarray, method: ENVELOPE_MODS_ARGS | ENVELOPE_MODS = "Hilber
     noise-unbiased; PeakInterpolation/IQ/Lowpass are only preferable when
     the carrier/sampling parameters are known and exact.
     """
-    if method in ["Lowpass", "IQ"]:
+    if method == "IQ":
         if None in (fc, fs, cf):
             raise ValueError("Either fc, fs or cf must be specified!")
+
+    if method == "Lowpass":
+        if None in (fs, cf):
+            raise ValueError("Either fs, or cf must be specified!")
 
     method: ENVELOPE_MODS = Check.validate_mod(method, ENVELOPE_MODS)
 

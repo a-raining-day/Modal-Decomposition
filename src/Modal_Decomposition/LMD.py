@@ -221,14 +221,11 @@ class LMD(Decomposer):
 
         match self.envelope:
             case LMD_ENVELOPE_MODS.Hilbert:
-                PFs, residue = self._sift_hilbert(S, n_samples, t, max_pf,
-                                                  argrelextrema, savgol_filter)
+                PFs, residue = self._sift_hilbert(S, n_samples, t, max_pf, argrelextrema, savgol_filter)
             case _:
-                PFs, residue = self._sift_midpoint(S, n_samples, t, max_pf,
-                                                   argrelextrema, savgol_filter)
+                PFs, residue = self._sift_midpoint(S, n_samples, t, max_pf, argrelextrema, savgol_filter)
 
-        self.imfs = np.array(PFs, dtype=S.dtype) if len(PFs) \
-            else np.empty((0, n_samples), dtype=S.dtype)
+        self.imfs = np.array(PFs, dtype=S.dtype) if len(PFs) else np.empty((0, n_samples), dtype=S.dtype)
         self.res = residue
 
         info = \
@@ -272,6 +269,7 @@ class LMD(Decomposer):
             a_total = np.ones(n_samples, dtype=np.float64)
             converged = False
 
+            s_new = None
             for _ in range(self.max_iter):
                 max_loc = argrelextrema(h, np.greater)[0]
                 min_loc = argrelextrema(h, np.less)[0]
@@ -297,6 +295,9 @@ class LMD(Decomposer):
 
                 if _check_convergence(m_t, a_t, self.eps, self.converge_mean):
                     converged = True
+                    if s_new is None:  # 避免第一次收敛就报错
+                        s_new = (h- m_t) / a_t
+                        a_total = np.clip(a_total * a_t, self.min_amp, amp_cap)
                     break
 
                 s_new = (h - m_t) / a_t

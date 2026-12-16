@@ -29,7 +29,7 @@ Class and Function of decomposer
 class CEEMDAN(Decomposer):
     name = "CEEMDAN"
 
-    def __init__(self, num_imf: int = -1, noise_amp: float = 0.3, res_energy: float = 1e-6, M: int = 50, pre_decompose_noise: bool = False, parallel: bool = False, num_workers: int = 1, faster: bool = True, copy: bool = True, **kwargs):
+    def __init__(self, num_imf: int = -1, noise_amp: float = 1.0, res_energy: float = 1e-6, M: int = 50, pre_decompose_noise: bool = False, parallel: bool = False, num_workers: int = 1, faster: bool = True, copy: bool = True, **kwargs):
         self.num_imf: int = num_imf
         self.noise_amp: float = noise_amp
         self.res_energy: float = res_energy

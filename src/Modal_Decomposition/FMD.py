@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 from .Define import Config, Decomposer, DecompositionResult, DEFAULT_NUMPY_TYPE, SAFE_MODS, SAFE_ARGS, check_output_memmap, finalize_output
-from .Base import Cache, Seed, Global_Seed
-from .Utils import Check, Check_Time_and_Signal
+from .Base import Cache, Seed, Global_Seed, Chunk
+from .Utils import Check, Check_Time_and_Signal, hilbert, envelope
 
 __all__ = ["FMD", "FMDConfig", "f_FMD"]
 
@@ -77,8 +77,6 @@ class FMD(Decomposer):
             滤波器更新的收敛容差 (本次与上次系数差的范数)。
         num_hand : int | None
             随机初始滤波器的候选个数; None 时按信噪比 / 复杂度自动估计。
-        seed : int | None
-            自动捕获的全局种子
         dtype : type | np.dtype | None
             返回模态的工作 dtype。None 沿用输入精度; int / bool 输入提升为 float64。
         """
@@ -227,7 +225,7 @@ class FMD(Decomposer):
         L = int(np.clip(self.L_factor * M, 10, N // 2))
 
         if self.num_hand is None or self.num_hand <= 0:
-            num_hand = _auto_estimate_num_candidates(S_norm, M, L, 1.0)
+            num_hand = _auto_estimate_num_candidates(S_norm, M)
         else:
             num_hand = self.num_hand
 
@@ -401,7 +399,7 @@ class FMD(Decomposer):
         )
 
 
-def _auto_estimate_num_candidates(signal: np.ndarray, M: int, L: int, fs: float) -> int:
+def _auto_estimate_num_candidates(signal: np.ndarray, M: int) -> int:
     N = len(signal)
 
     snr_estimate = _estimate_snr(signal)
@@ -434,14 +432,14 @@ def _auto_estimate_num_candidates(signal: np.ndarray, M: int, L: int, fs: float)
 def _estimate_snr(signal: np.ndarray) -> float:
     scipy_signal = Cache.import_module("scipy.signal")
 
-    analytic = scipy_signal.hilbert(signal)
-    envelope = np.abs(analytic)
+    _envelope = envelope(signal, hilbert_mod="scipy")  # TODO: 这里的包络逻辑采用的 hilbert, 后续需要加入模式选择
 
     # savgol 的窗长必须是 <= N 的奇数: 短信号 (退化用例) 按信号长度收缩, 否则 scipy 报错
     window_length = min(51, int(signal.size) if int(signal.size) % 2 == 1 else int(signal.size) - 1)
     window_length = max(3, window_length)
-    envelope_smooth = scipy_signal.savgol_filter(envelope, window_length=window_length, polyorder=min(3, window_length - 1))
-    noise_est = np.std(envelope - envelope_smooth)
+
+    envelope_smooth = scipy_signal.savgol_filter(_envelope, window_length=window_length, polyorder=min(3, window_length - 1))
+    noise_est = np.std(_envelope - envelope_smooth)
     signal_est = np.std(envelope_smooth)
 
     if noise_est < 1e-12:
@@ -450,44 +448,68 @@ def _estimate_snr(signal: np.ndarray) -> float:
     snr = 20 * np.log10(signal_est / noise_est)
     return max(0, snr)
 
-
 def _estimate_signal_complexity(signal: np.ndarray) -> float:
     N = len(signal)
+    if N < 2:
+        return 0.0
 
     m = 2
     r = 0.2 * np.std(signal)
 
-    def _maxdist(xi, xj):
-        return np.max(np.abs(xi - xj))
+    def _phi(m_val: int) -> float:
+        x = np.lib.stride_tricks.sliding_window_view(signal, m_val)
+        n = len(x)
+        if n <= 1:
+            return 0.0
 
-    def _phi(m):
-        x = np.array([signal[i:i + m] for i in range(N - m + 1)])
-        C = np.zeros(len(x))
+        # 每块距离矩阵大约占 1e6 个"行×列"元素; 再乘 m_val 维度 × itemsize 字节
+        # 对 m_val=2/3 而言, 单块临时矩阵 ~ 8×(1e6×3) = 24 MB, 足够安全
+        rows_per_block = max(1, 1_000_000 // n)
 
-        for i in range(len(x)):
-            d = [_maxdist(x[i], x[j]) for j in range(len(x)) if j != i]
-            C[i] = np.sum(np.array(d) <= r) / (len(x) - 1)
+        C = np.empty(n, dtype=np.float64)
+        offset = 0
+        for block_x in Chunk.chunk(x, chunk_size=rows_per_block, axis=0):
+            rows = block_x.shape[0]
 
-        return np.sum(np.log(C + 1e-12)) / len(x)
+            # (rows, m_val) 对 (n, m_val) 的 Chebyshev 距离, 广播成 (rows, n, m_val)
+            dist = np.max(np.abs(block_x[:, None, :] - x[None, :, :]), axis=2)
+
+            # 排除对角线: 行 index=i 对应全局索引 offset+i, 与列同索引
+            idx = np.arange(rows)
+            dist[idx, offset + idx] = np.inf
+
+            C[offset:offset + rows] = np.sum(dist <= r, axis=1) / (n - 1)
+            offset += rows
+
+        return float(np.mean(np.log(C + 1e-12)))
 
     if N > 2 * m + 1:
         apen = _phi(m) - _phi(m + 1)
-        apen_norm = min(max(apen, 0), 2) / 2
+        apen_norm = min(max(apen, 0.0), 2.0) / 2.0
     else:
         apen_norm = 0.5
 
+    # ---- 频谱熵 ----
     spec = np.abs(np.fft.rfft(signal))
     spec = spec[spec > 0]
-    p = spec / np.sum(spec)
-    entropy = -np.sum(p * np.log2(p + 1e-12))
-    max_entropy = np.log2(len(p))
-    spectral_entropy_norm = entropy / max_entropy if max_entropy > 0 else 0
+    if spec.size == 0:
+        spectral_entropy_norm = 0.0
+    else:
+        p = spec / spec.sum()
+        entropy = -np.sum(p * np.log2(p + 1e-12))
+        max_entropy = np.log2(p.size)
+        spectral_entropy_norm = entropy / max_entropy if max_entropy > 0 else 0.0
 
+    # ---- 过零率 ----
     zero_crossings = np.sum(np.diff(np.signbit(signal)))
     zcr_norm = zero_crossings / (N - 1)
 
-    complexity = 0.4 * apen_norm + 0.4 * spectral_entropy_norm + 0.2 * zcr_norm
-    return np.clip(complexity, 0, 1)
+    complexity = (
+        0.4 * apen_norm
+        + 0.4 * spectral_entropy_norm
+        + 0.2 * zcr_norm
+    )
+    return float(np.clip(complexity, 0.0, 1.0))
 
 
 def _robust_period_estimation(x: np.ndarray, fs: float) -> int:
@@ -580,7 +602,7 @@ def _bounded_convolution(x: np.ndarray, h: np.ndarray) -> np.ndarray:
 """
 模块级便捷入口
 """
-def f_FMD(S: list | np.ndarray, T=None, output_memmap: bool = False, *, M: int | None = None, L_factor: int = 2, K: int = 10, max_iter: int = 50, tol: float = 1e-06, num_hand: int | None = None, seed: int | None = None, dtype: type | np.dtype | None = None, solver: str = "ck", **kwargs) -> DecompositionResult:
+def f_FMD(S: list | np.ndarray, T=None, output_memmap: bool = False, *, M: int | None = None, L_factor: int = 2, K: int = 10, max_iter: int = 50, tol: float = 1e-06, num_hand: int | None = None, dtype: type | np.dtype | None = None, solver: str = "ck", **kwargs) -> DecompositionResult:
     """构造 :class:`FMD` 并调用 :meth:`FMD.decompose`, 参数与构造器一致。"""
     fmd = FMD(
         M=M,
@@ -589,7 +611,6 @@ def f_FMD(S: list | np.ndarray, T=None, output_memmap: bool = False, *, M: int |
         max_iter=max_iter,
         tol=tol,
         num_hand=num_hand,
-        seed=seed,
         dtype=dtype,
         solver=solver,
         **kwargs

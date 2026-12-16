@@ -1097,14 +1097,12 @@ def f_VMD(S: list | np.ndarray, T=None, output_memmap: bool = False, *, num_imf:
         epsilon=epsilon,
         DC=DC,
         init_mod=init_mod,
-        seed=seed,
         engine=engine,
         chunk_size=chunk_size,
         out_of_core=out_of_core,
         store_history=store_history,
         vmdpy=vmdpy,
         dtype=dtype,
-        config=config,
         **kwargs
     )
 
